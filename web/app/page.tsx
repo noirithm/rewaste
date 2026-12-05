@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { loadReceivers, nearest, type Receiver } from "@/lib/match";
 
 type Det = {
   label: string;
@@ -10,19 +12,33 @@ type Det = {
 };
 
 const COLORS = { reuse: "#22c55e", recycle: "#3b82f6", compost: "#f59e0b" };
+// fixed public demo location, no real GPS is read or stored
+const POS = {
+  lat: Number(process.env.NEXT_PUBLIC_DEFAULT_LAT),
+  lng: Number(process.env.NEXT_PUBLIC_DEFAULT_LNG),
+};
 
 export default function Home() {
   const [src, setSrc] = useState<string | null>(null);
   const [nat, setNat] = useState({ w: 1, h: 1 });
   const [dets, setDets] = useState<Det[]>([]);
+  const [listingIds, setListingIds] = useState<string[]>([]);
+  const [receivers, setReceivers] = useState<Receiver[]>([]);
+  const [requested, setRequested] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    loadReceivers().then(setReceivers).catch((e) => setError(String(e.message ?? e)));
+  }, []);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setSrc(URL.createObjectURL(file));
     setDets([]);
+    setListingIds([]);
+    setRequested([]);
     setError("");
     setLoading(true);
     try {
@@ -34,12 +50,37 @@ export default function Home() {
       });
       if (!res.ok) throw new Error(`API error ${res.status}`);
       const data = await res.json();
-      setDets(data.detections);
+      const found: Det[] = data.detections;
+      setDets(found);
+
+      const { data: rows, error: dbErr } = await supabase
+        .from("listings")
+        .insert(
+          found.map((d) => ({
+            label: d.label,
+            action: d.action,
+            tip: d.tip,
+            lat: POS.lat,
+            lng: POS.lng,
+          }))
+        )
+        .select();
+      if (dbErr) throw dbErr;
+      setListingIds((rows ?? []).map((r) => r.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Detection failed");
+      setError(err instanceof Error ? err.message : "Something failed");
     } finally {
       setLoading(false);
     }
+  }
+
+  async function request(listingId: string, receiverId: string) {
+    const { error: e1 } = await supabase
+      .from("requests")
+      .insert({ listing_id: listingId, receiver_id: receiverId });
+    if (e1) return setError(e1.message);
+    await supabase.from("listings").update({ status: "requested" }).eq("id", listingId);
+    setRequested((r) => [...r, listingId]);
   }
 
   return (
@@ -58,10 +99,7 @@ export default function Home() {
             alt="upload"
             className="max-w-full"
             onLoad={(e) =>
-              setNat({
-                w: e.currentTarget.naturalWidth,
-                h: e.currentTarget.naturalHeight,
-              })
+              setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
             }
           />
           {dets.map((d, i) => {
@@ -90,13 +128,39 @@ export default function Home() {
         </div>
       )}
 
-      <ul className="mt-6 space-y-2">
-        {dets.map((d, i) => (
-          <li key={i} className="rounded border p-3">
-            <b>{d.label}</b> → <span style={{ color: COLORS[d.action] }}>{d.action}</span>
-            <div className="text-sm text-gray-500">{d.tip}</div>
-          </li>
-        ))}
+      <ul className="mt-6 space-y-3">
+        {dets.map((d, i) => {
+          const id = listingIds[i];
+          const matches = nearest(receivers, d.label, POS.lat, POS.lng);
+          return (
+            <li key={i} className="rounded border p-3">
+              <b>{d.label}</b> → <span style={{ color: COLORS[d.action] }}>{d.action}</span>
+              <div className="text-sm text-gray-500">{d.tip}</div>
+              {matches.length > 0 && (
+                <div className="mt-2 space-y-1 text-sm">
+                  <div className="font-medium">Nearby receivers</div>
+                  {matches.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between gap-2">
+                      <span>
+                        {m.name} · {m.km.toFixed(1)} km
+                        {m.source === "demo" && (
+                          <span className="ml-1 rounded bg-gray-200 px-1 text-xs">demo</span>
+                        )}
+                      </span>
+                      <button
+                        className="rounded bg-black px-2 py-1 text-white disabled:opacity-40"
+                        disabled={!id || requested.includes(id)}
+                        onClick={() => request(id, m.id)}
+                      >
+                        {id && requested.includes(id) ? "Requested" : "Request"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </main>
   );
