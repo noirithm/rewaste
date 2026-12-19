@@ -17,6 +17,8 @@ from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLO
 import cv2
+import os
+from gemini_detect import gemini_boxes
 import numpy as np
 
 
@@ -35,6 +37,8 @@ model = YOLO("best.pt")
 # Contamination-aware mapping function for 8 classes
 def get_waste_advice(label: str):
     label_clean = label.lower().strip()
+    if label_clean.startswith("organic"):
+        label_clean = "organic"
     
     rules = {
         "cardboard": {
@@ -57,7 +61,7 @@ def get_waste_advice(label: str):
             "action": "recycle",
             "tip": "Rinse out cans and metal containers before tossing them in."
         },
-        "organic waste": {
+        "organic": {
             "action": "compost",
             "tip": "Ideal for composting to enrich soil and reduce landfill emissions."
         },
@@ -78,35 +82,46 @@ def get_waste_advice(label: str):
 
 @app.post("/detect")
 async def detect(file: UploadFile = File(...)):
-    # Reading the raw uploaded image bytes
     contents = await file.read()
     nparr = np.frombuffer(contents, np.uint8)
     image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    h, w = image.shape[:2]
 
-    # Run the YOLOv8 AI model on the image
-    results = model(image)
-
-    # Formatting the predictions 
     detections = []
-    for r in results:
-        for box in r.boxes:
-            xyxy = [int(coord) for coord in box.xyxy[0].tolist()]
-            conf = float(box.conf[0])
-            cls_id = int(box.cls[0])
-            label = model.names[cls_id]
 
-            # Getting the custom action and tip based on contamination rules
-            advice = get_waste_advice(label)
+    # 1) Gemini finds every item with its own box (only if GEMINI_API_KEY is set)
+    if os.environ.get("GEMINI_API_KEY"):
+        try:
+            for b in await gemini_boxes(contents, file.content_type, w, h):
+                advice = get_waste_advice(b["label"])
+                detections.append({
+                    "label": b["label"],
+                    "confidence": None,
+                    "box": b["box"],
+                    "action": advice["action"],
+                    "tip": advice["tip"],
+                    "source": "gemini",
+                })
+        except Exception as e:
+            print("Gemini failed, falling back to YOLO:", repr(e))
+            detections = []
 
-            detections.append({
-                "label": label,
-                "confidence": round(conf, 2),
-                "box": xyxy,
-                "action": advice["action"],
-                "tip": advice["tip"]
-            })
+    # 2) Fallback: the YOLO model (gives one label per photo)
+    if not detections:
+        results = model(image)
+        for r in results:
+            for box in r.boxes:
+                xyxy = [int(coord) for coord in box.xyxy[0].tolist()]
+                conf = float(box.conf[0])
+                label = model.names[int(box.cls[0])]
+                advice = get_waste_advice(label)
+                detections.append({
+                    "label": label,
+                    "confidence": round(conf, 2),
+                    "box": xyxy,
+                    "action": advice["action"],
+                    "tip": advice["tip"],
+                    "source": "yolo",
+                })
 
-    return {
-        "image_id": file.filename,
-        "detections": detections
-    }
+    return {"image_id": file.filename, "detections": detections}
