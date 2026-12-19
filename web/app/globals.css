@@ -1,26 +1,76 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: #eef1ed;
+  --color-panel: #f8faf7;
+  --color-ink: #1c2b26;
+  --color-ink-soft: #4a5a54;
+  --color-line: #c5cfc7;
+  --color-recycle: #2563c9;
+  --color-compost: #1e7f46;
+  --color-reuse: #f2b01e;
+  --color-special: #6d3fc0;
+  --color-hazard: #c8372d;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-bigsh), "Arial Narrow", Impact, sans-serif;
+  --font-sans: var(--font-pubsans), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-recycle);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.tray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 15rem;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  cursor: pointer;
+  border: 2px dashed var(--color-ink-soft);
+  border-radius: 1.25rem;
+  background: var(--color-panel);
+}
+.tray:hover {
+  background: #ffffff;
+}
+.tray:focus-within {
+  outline: 3px solid var(--color-recycle);
+  outline-offset: 3px;
+}
+
+@keyframes scan {
+  from { top: 0%; }
+  to { top: 100%; }
+}
+.scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--color-recycle);
+  box-shadow: 0 0 10px 2px var(--color-recycle);
+  animation: scan 1.6s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scanline { animation: none; top: 50%; }
+  * { scroll-behavior: auto !important; transition: none !important; }
 }

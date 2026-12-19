@@ -2,8 +2,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { actionMeta, niceLabel } from "@/lib/ui";
 
 const FLOW = ["listed", "requested", "approved", "picked_up", "recovered"];
+const STEP_LABEL: Record<string, string> = {
+  listed: "Listed",
+  requested: "Requested",
+  approved: "Approved",
+  picked_up: "Picked up",
+  recovered: "Recovered",
+};
 
 type Req = { id: string; status: string; receivers: { name: string } | null };
 type Listing = {
@@ -16,7 +24,7 @@ type Listing = {
 };
 
 export default function Track() {
-  const [rows, setRows] = useState<Listing[]>([]);
+  const [rows, setRows] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
 
   async function load() {
@@ -44,54 +52,96 @@ export default function Track() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <nav className="mb-2 flex gap-4 text-sm underline">
-        <Link href="/">Home</Link>
-        <Link href="/impact">Impact</Link>
-        <Link href="/map">Map</Link>
-      </nav>
-      <h1 className="mb-4 text-3xl font-bold">Recovery tracking</h1>
-      {error && <p className="text-red-600">{error}</p>}
-      <ul className="space-y-3">
-        {rows.map((l) => {
-          const idx = FLOW.indexOf(l.status);
-          return (
-            <li key={l.id} className="rounded border p-3">
-              <div className="flex items-center justify-between">
-                <span>
-                  <b>{l.label}</b> ({l.action})
-                  {l.requests[0]?.receivers && (
-                    <span className="text-sm text-gray-500"> → {l.requests[0].receivers.name}</span>
+    <main>
+      <h1 className="font-display text-5xl font-extrabold leading-[0.95] tracking-tight md:text-6xl">
+        Track your requests
+      </h1>
+      <p className="mt-3 max-w-prose text-lg text-ink-soft">
+        Follow each item from listing to recovery. Mark each step as it happens.
+      </p>
+
+      {error && (
+        <div role="alert" className="mt-5 rounded-lg border-2 p-4" style={{ borderColor: "var(--color-hazard)" }}>
+          <p className="font-semibold">Couldn&apos;t load your items</p>
+          <p className="mt-1">{error}</p>
+        </div>
+      )}
+
+      {rows === null && !error && <p className="mt-6 text-ink-soft">Loading...</p>}
+
+      {rows && rows.length === 0 && (
+        <div className="mt-6">
+          <p className="font-display text-3xl font-bold">Nothing to track yet</p>
+          <p className="mt-1 text-ink-soft">Sort a photo, then request a receiver for an item.</p>
+          <Link
+            href="/"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-ink px-5 font-semibold text-paper"
+          >
+            Sort a photo
+          </Link>
+        </div>
+      )}
+
+      {rows && rows.length > 0 && (
+        <ul className="mt-6 divide-y divide-line border-y border-line">
+          {rows.map((l) => {
+            const idx = Math.max(0, FLOW.indexOf(l.status));
+            const m = actionMeta(l.action);
+            const next = FLOW[idx + 1];
+            const receiver = l.requests[0]?.receivers?.name;
+            return (
+              <li key={l.id} className="border-l-4 py-4 pl-4 pr-2" style={{ borderLeftColor: m.color }}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-display text-2xl font-bold leading-tight">{niceLabel(l.label)}</p>
+                    <p className="text-sm text-ink-soft">
+                      {m.label}
+                      {receiver ? `, going to ${receiver}` : ""}
+                    </p>
+                  </div>
+                  {idx >= 1 && next && (
+                    <button
+                      type="button"
+                      onClick={() => advance(l)}
+                      className="hidden min-h-11 shrink-0 rounded-lg bg-ink px-4 font-semibold text-paper md:block"
+                    >
+                      Mark as {STEP_LABEL[next].toLowerCase()}
+                    </button>
                   )}
-                </span>
-                {idx >= 1 && idx < FLOW.length - 1 ? (
+                </div>
+
+                <ol className="mt-3 grid grid-cols-5 gap-1.5" aria-label="Progress">
+                  {FLOW.map((s, i) => (
+                    <li key={s}>
+                      <div
+                        className="h-2 rounded-full"
+                        style={{ background: i <= idx ? "var(--color-compost)" : "var(--color-line)" }}
+                      />
+                      <span className={`mt-1 hidden text-xs md:block ${i === idx ? "font-semibold" : "text-ink-soft"}`}>
+                        {STEP_LABEL[s]}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-2 text-sm font-semibold md:hidden">
+                  Step {idx + 1} of {FLOW.length}: {STEP_LABEL[FLOW[idx]]}
+                </p>
+
+                {idx === 0 && <p className="mt-2 text-sm text-ink-soft">Waiting for a request. Request a receiver from the Sort page.</p>}
+                {idx >= 1 && next && (
                   <button
-                    className="rounded bg-black px-2 py-1 text-sm text-white"
+                    type="button"
                     onClick={() => advance(l)}
+                    className="mt-3 min-h-11 w-full rounded-lg bg-ink px-4 font-semibold text-paper md:hidden"
                   >
-                    Mark {FLOW[idx + 1].replace("_", " ")}
+                    Mark as {STEP_LABEL[next].toLowerCase()}
                   </button>
-                ) : (
-                  <span className="text-sm text-gray-500">
-                    {idx === 0 ? "Waiting for a request" : "Done"}
-                  </span>
                 )}
-              </div>
-              <div className="mt-2 flex gap-1">
-                {FLOW.map((s, i) => (
-                  <div
-                    key={s}
-                    title={s}
-                    className="h-2 flex-1 rounded"
-                    style={{ background: i <= idx ? "#22c55e" : "#e5e7eb" }}
-                  />
-                ))}
-              </div>
-              <div className="mt-1 text-xs text-gray-500">{l.status.replace("_", " ")}</div>
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </main>
   );
 }
