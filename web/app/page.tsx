@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { loadReceivers, nearest, type Receiver } from "@/lib/match";
@@ -7,11 +8,11 @@ type Det = {
   label: string;
   confidence: number;
   box: number[];
-  action: "reuse" | "recycle" | "compost";
+  action: string;
   tip: string;
 };
 
-const COLORS = { reuse: "#22c55e", recycle: "#3b82f6", compost: "#f59e0b" };
+const COLORS: Record<string, string> = { reuse: "#22c55e", recycle: "#3b82f6", compost: "#f59e0b", special_disposal: "#a855f7", hazard_disposal: "#dc2626" };
 // fixed public demo location, no real GPS is read or stored
 const POS = {
   lat: Number(process.env.NEXT_PUBLIC_DEFAULT_LAT),
@@ -85,6 +86,7 @@ export default function Home() {
 
   return (
     <main className="mx-auto max-w-3xl p-6">
+      <nav className="mb-2 flex gap-4 text-sm underline"><Link href="/track">Track</Link><Link href="/impact">Impact</Link><Link href="/map">Map</Link></nav>
       <h1 className="mb-1 text-3xl font-bold">ReWaste</h1>
       <p className="mb-4 text-gray-500">Upload a photo of mixed waste.</p>
       <input type="file" accept="image/*" onChange={onFile} />
@@ -113,12 +115,12 @@ export default function Home() {
                   top: `${(y1 / nat.h) * 100}%`,
                   width: `${((x2 - x1) / nat.w) * 100}%`,
                   height: `${((y2 - y1) / nat.h) * 100}%`,
-                  borderColor: COLORS[d.action],
+                  borderColor: (COLORS[d.action] ?? "#6b7280"),
                 }}
               >
                 <span
                   className="absolute -top-6 left-0 whitespace-nowrap px-1 text-xs text-white"
-                  style={{ background: COLORS[d.action] }}
+                  style={{ background: (COLORS[d.action] ?? "#6b7280") }}
                 >
                   {d.label} {Math.round(d.confidence * 100)}%
                 </span>
@@ -134,7 +136,7 @@ export default function Home() {
           const matches = nearest(receivers, d.label, POS.lat, POS.lng);
           return (
             <li key={i} className="rounded border p-3">
-              <b>{d.label}</b> → <span style={{ color: COLORS[d.action] }}>{d.action}</span>
+              <b>{d.label}</b> → <span style={{ color: (COLORS[d.action] ?? "#6b7280") }}>{d.action}</span>
               <div className="text-sm text-gray-500">{d.tip}</div>
               {matches.length > 0 && (
                 <div className="mt-2 space-y-1 text-sm">

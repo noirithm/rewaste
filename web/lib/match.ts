@@ -26,8 +26,13 @@ export async function loadReceivers(): Promise<Receiver[]> {
 
 export function nearest(rs: Receiver[], label: string, lat: number, lng: number, n = 3) {
   return rs
-    .filter((r) => r.accepts.includes(label))
+    .filter((r) => r.accepts.includes(norm(label)))
     .map((r) => ({ ...r, km: distKm(lat, lng, r.lat, r.lng) }))
     .sort((a, b) => a.km - b.km)
     .slice(0, n);
+}
+
+export function norm(label: string) {
+  const s = label.toLowerCase().trim().replace(/[\s_-]+/g, "_");
+  return s.startsWith("organic") ? "organic" : s;
 }
