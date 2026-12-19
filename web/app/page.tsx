@@ -6,7 +6,7 @@ import { loadReceivers, nearest, type Receiver } from "@/lib/match";
 
 type Det = {
   label: string;
-  confidence: number;
+  confidence: number | null;
   box: number[];
   action: string;
   tip: string;
@@ -122,7 +122,7 @@ export default function Home() {
                   className="absolute -top-6 left-0 whitespace-nowrap px-1 text-xs text-white"
                   style={{ background: (COLORS[d.action] ?? "#6b7280") }}
                 >
-                  {d.label} {Math.round(d.confidence * 100)}%
+                  {d.label}{d.confidence != null ? " " + Math.round(d.confidence * 100) + "%" : ""}
                 </span>
               </div>
             );
