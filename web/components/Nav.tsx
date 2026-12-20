@@ -42,6 +42,15 @@ const ITEMS: { href: string; label: string; icon: ReactNode }[] = [
     ),
   },
   {
+    href: "/receiver",
+    label: "Receiver",
+    icon: (
+      <Icon>
+        <path d="M4 13l2-7h12l2 7M4 13v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5M4 13h4l1 2h6l1-2h4" />
+      </Icon>
+    ),
+  },
+  {
     href: "/impact",
     label: "Impact",
     icon: (
@@ -98,7 +107,7 @@ export default function Nav() {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-[2000] border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-4">
+        <ul className="mx-auto grid max-w-md grid-cols-5">
           {ITEMS.map((it) => (
             <li key={it.href}>
               <Link

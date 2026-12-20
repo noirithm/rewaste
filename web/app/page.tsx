@@ -19,9 +19,29 @@ const POS = {
   lng: Number(process.env.NEXT_PUBLIC_DEFAULT_LNG),
 };
 
+// phone photos can be several MB; shrink before upload (the server limit is 4.5 MB)
+async function shrink(file: File, max = 1600): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
 export default function Home() {
   const [src, setSrc] = useState<string | null>(null);
-  const [nat, setNat] = useState({ w: 1, h: 1 });
+  const nat = { w: 1000, h: 1000 }; // boxes arrive as fractions of 1000
   const [dets, setDets] = useState<Det[]>([]);
   const [listingIds, setListingIds] = useState<string[]>([]);
   const [receivers, setReceivers] = useState<Receiver[]>([]);
@@ -51,8 +71,8 @@ export default function Home() {
     setLoading(true);
     try {
       const form = new FormData();
-      form.append("file", file);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/detect`, {
+      form.append("file", await shrink(file), "photo.jpg");
+      const res = await fetch("/api/detect", {
         method: "POST",
         body: form,
       });
@@ -145,7 +165,6 @@ export default function Home() {
               src={src}
               alt="Your uploaded waste"
               className="block h-auto w-full"
-              onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             />
             {loading && (
               <div className="absolute inset-0 bg-paper/40">

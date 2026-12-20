@@ -27,29 +27,21 @@ export default function Track() {
   const [rows, setRows] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
 
-  async function load() {
-    const { data, error } = await supabase
-      .from("listings")
-      .select("id,label,action,status,created_at,requests(id,status,receivers(name))")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (error) return setError(error.message);
-    setRows((data as unknown as Listing[]) ?? []);
-  }
-
   useEffect(() => {
-    load();
-  }, []);
-
-  async function advance(l: Listing) {
-    const next = FLOW[FLOW.indexOf(l.status) + 1];
-    if (!next) return;
-    await supabase.from("listings").update({ status: next }).eq("id", l.id);
-    if (l.requests[0]) {
-      await supabase.from("requests").update({ status: next }).eq("id", l.requests[0].id);
+    async function load() {
+      const { data, error } = await supabase
+        .from("listings")
+        .select("id,label,action,status,created_at,requests(id,status,receivers(name))")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) return setError(error.message);
+      setError("");
+      setRows((data as unknown as Listing[]) ?? []);
     }
     load();
-  }
+    const t = setInterval(load, 8000);
+    return () => clearInterval(t);
+  }, []);
 
   return (
     <main>
@@ -57,7 +49,8 @@ export default function Track() {
         Track your requests
       </h1>
       <p className="mt-3 max-w-prose text-lg text-ink-soft">
-        Follow each item from listing to recovery. Mark each step as it happens.
+        Follow each item from listing to recovery. The receiver confirms each step from their own inbox, and this page
+        updates by itself.
       </p>
 
       {error && (
@@ -87,28 +80,14 @@ export default function Track() {
           {rows.map((l) => {
             const idx = Math.max(0, FLOW.indexOf(l.status));
             const m = actionMeta(l.action);
-            const next = FLOW[idx + 1];
             const receiver = l.requests[0]?.receivers?.name;
             return (
               <li key={l.id} className="border-l-4 py-4 pl-4 pr-2" style={{ borderLeftColor: m.color }}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-display text-2xl font-bold leading-tight">{niceLabel(l.label)}</p>
-                    <p className="text-sm text-ink-soft">
-                      {m.label}
-                      {receiver ? `, going to ${receiver}` : ""}
-                    </p>
-                  </div>
-                  {idx >= 1 && next && (
-                    <button
-                      type="button"
-                      onClick={() => advance(l)}
-                      className="hidden min-h-11 shrink-0 rounded-lg bg-ink px-4 font-semibold text-paper md:block"
-                    >
-                      Mark as {STEP_LABEL[next].toLowerCase()}
-                    </button>
-                  )}
-                </div>
+                <p className="font-display text-2xl font-bold leading-tight">{niceLabel(l.label)}</p>
+                <p className="text-sm text-ink-soft">
+                  {m.label}
+                  {receiver ? `, going to ${receiver}` : ""}
+                </p>
 
                 <ol className="mt-3 grid grid-cols-5 gap-1.5" aria-label="Progress">
                   {FLOW.map((s, i) => (
@@ -127,16 +106,18 @@ export default function Track() {
                   Step {idx + 1} of {FLOW.length}: {STEP_LABEL[FLOW[idx]]}
                 </p>
 
-                {idx === 0 && <p className="mt-2 text-sm text-ink-soft">Waiting for a request. Request a receiver from the Sort page.</p>}
-                {idx >= 1 && next && (
-                  <button
-                    type="button"
-                    onClick={() => advance(l)}
-                    className="mt-3 min-h-11 w-full rounded-lg bg-ink px-4 font-semibold text-paper md:hidden"
-                  >
-                    Mark as {STEP_LABEL[next].toLowerCase()}
-                  </button>
+                {idx === 0 && (
+                  <p className="mt-2 text-sm text-ink-soft">Waiting for a request. Request a receiver from the Sort page.</p>
                 )}
+                {idx >= 1 && idx < FLOW.length - 1 && (
+                  <p className="mt-2 text-sm text-ink-soft">
+                    Waiting for {receiver ?? "the receiver"} to confirm the next step.{" "}
+                    <Link href="/receiver" className="font-semibold underline">
+                      Open the receiver inbox
+                    </Link>
+                  </p>
+                )}
+                {idx === FLOW.length - 1 && <p className="mt-2 text-sm font-semibold">Recovered. Nothing went to landfill.</p>}
               </li>
             );
           })}
