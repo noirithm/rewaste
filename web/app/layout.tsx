@@ -7,6 +7,9 @@ const display = Big_Shoulders({ variable: "--font-bigsh", subsets: ["latin"] });
 const body = Public_Sans({ variable: "--font-pubsans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  applicationName: "ReWaste",
+  appleWebApp: { capable: true, title: "ReWaste", statusBarStyle: "default" },
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   title: "ReWaste",
   description: "Photograph your waste. See what each item is, how to dispose of it, and who can reuse it.",
 };
